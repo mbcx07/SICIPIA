@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { getFirestore } from 'firebase/firestore'
+import { getFirestore, type Firestore } from 'firebase/firestore'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,6 +11,19 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 }
 
-const app = initializeApp(firebaseConfig)
+const hasRequiredConfig = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId,
+)
 
-export const db = getFirestore(app)
+let db: Firestore | null = null
+
+if (hasRequiredConfig) {
+  try {
+    const app = initializeApp(firebaseConfig)
+    db = getFirestore(app)
+  } catch {
+    db = null
+  }
+}
+
+export { db, hasRequiredConfig }

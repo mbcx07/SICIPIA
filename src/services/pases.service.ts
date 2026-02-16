@@ -33,6 +33,7 @@ function toPaseRequest(id: string, data: Record<string, unknown>): PaseRequest {
 
 export async function listPasesByMatricula(matricula: string): Promise<PaseRequest[]> {
   try {
+    if (!db) throw new Error('firebase-not-configured')
     const ref = collection(db, 'pases')
     const q = query(ref, where('matricula', '==', matricula), orderBy('createdAt', 'desc'))
     const snapshot = await getDocs(q)
@@ -60,6 +61,7 @@ export async function createPase(
   }
 
   try {
+    if (!db) throw new Error('firebase-not-configured')
     const ref = collection(db, 'pases')
     const docRef = await addDoc(ref, payload)
 
