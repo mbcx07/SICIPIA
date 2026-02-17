@@ -9,6 +9,14 @@
     <link rel="stylesheet" crossorigin href="/SICIPIA/assets/index-yU2_GXLI.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" style="padding:16px;font-family:Inter,Arial,sans-serif;color:#0f5132;">Cargando SICIP…</div>
+    <script>
+      window.addEventListener('error', function () {
+        var el = document.getElementById('root');
+        if (el && (!el.innerText || el.innerText.includes('Cargando SICIP'))) {
+          el.innerHTML = 'SICIP no pudo iniciar en este navegador. Recarga con Ctrl+F5 o abre en modo incógnito.';
+        }
+      });
+    </script>
   </body>
 </html>
