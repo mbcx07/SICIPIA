@@ -1,5 +1,5 @@
 #root {
-  max-width: 1180px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -16,7 +16,7 @@
   gap: 12px;
   padding: 16px 18px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #0f5132, #198754);
+  background: linear-gradient(135deg, #0b462c, #157347);
   color: #fff;
   box-shadow: 0 10px 24px rgba(10, 61, 37, 0.2);
 }
@@ -39,12 +39,66 @@
   box-shadow: 0 6px 18px rgba(16, 54, 33, 0.08);
 }
 
-.card h2 {
+.card h2,
+.card h3,
+.card h4 {
   color: #0f5132;
+  margin-top: 0;
 }
 
-.card h3 {
-  color: #146c43;
+.panel-card {
+  background: #f4fbf7;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.module-card {
+  border: 1px solid #c9dfd2;
+  border-radius: 12px;
+  padding: 14px;
+  background: #f9fdfb;
+}
+
+.module-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 16px;
+}
+
+.module-sidebar {
+  border-right: 1px solid #d8e5dc;
+  padding-right: 12px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.module-menu {
+  display: grid;
+  gap: 8px;
+}
+
+.module-content {
+  display: grid;
+  gap: 14px;
+}
+
+.module-header {
+  border: 1px solid #cfe5d8;
+  border-radius: 10px;
+  padding: 12px;
+  background: #f4fbf7;
+}
+
+.panel-subcard {
+  border: 1px solid #dbe9e1;
+  border-radius: 10px;
+  padding: 12px;
+  background: #fcfffd;
 }
 
 .form {
@@ -95,6 +149,10 @@ button.secondary {
   color: #0f5132;
 }
 
+button.active {
+  background: #0f5132;
+}
+
 ul {
   margin: 8px 0 0;
   padding-left: 20px;
@@ -108,8 +166,31 @@ li {
   color: #4b6356;
 }
 
+.tag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dff5e8;
+  color: #0f5132;
+}
+
 .error {
   color: #b42318;
   margin: 0;
   font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .module-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .module-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid #d8e5dc;
+    padding-right: 0;
+    padding-bottom: 12px;
+  }
 }

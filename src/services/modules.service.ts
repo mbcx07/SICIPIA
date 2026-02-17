@@ -1,34 +1,63 @@
+import { createTramite, listTramitesByMatricula } from './tramites.service'
+
 export type ModuleRequest = {
   id: string
+  folio: string
   moduleKey: string
+  tipoTramite: string
   matricula: string
+  unidad: string
   detalle: string
   fecha: string
   createdAt: string
-  status: 'pendiente'
+  status: 'pendiente' | 'en_revision' | 'aprobado' | 'rechazado'
 }
 
-const STORAGE_KEY = 'sicip:modules:v1'
+const STORAGE_KEY = 'sicip:module-details:v2'
 
-function readAll(): ModuleRequest[] {
+type ModuleDetail = {
+  detalle: string
+  fecha: string
+}
+
+function readDetails(): Record<string, ModuleDetail> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as ModuleRequest[]
-    return Array.isArray(parsed) ? parsed : []
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, ModuleDetail>
+    return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
-    return []
+    return {}
   }
 }
 
-function writeAll(items: ModuleRequest[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
+function writeDetails(map: Record<string, ModuleDetail>) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+}
+
+function detailKey(id: string) {
+  return `detalle:${id}`
+}
+
+function toModuleRequest(item: Awaited<ReturnType<typeof createTramite>>, detail?: ModuleDetail): ModuleRequest {
+  return {
+    id: item.id,
+    folio: item.folio,
+    moduleKey: item.modulo,
+    tipoTramite: item.tipoTramite,
+    matricula: item.matricula,
+    unidad: item.unidad,
+    detalle: detail?.detalle ?? '',
+    fecha: detail?.fecha ?? '',
+    createdAt: item.createdAt,
+    status: item.estado,
+  }
 }
 
 export async function listModuleRequests(matricula: string, moduleKey: string): Promise<ModuleRequest[]> {
-  return readAll()
-    .filter((item) => item.matricula === matricula && item.moduleKey === moduleKey)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  const tramites = await listTramitesByMatricula(matricula, moduleKey)
+  const details = readDetails()
+  return tramites.map((item) => toModuleRequest(item, details[detailKey(item.id)]))
 }
 
 export async function createModuleRequest(input: {
@@ -36,20 +65,28 @@ export async function createModuleRequest(input: {
   matricula: string
   detalle: string
   fecha: string
+  unidad?: string
+  tipoTramite?: string
 }): Promise<ModuleRequest> {
-  const item: ModuleRequest = {
-    id: crypto.randomUUID(),
-    moduleKey: input.moduleKey,
+  const created = await createTramite({
+    modulo: input.moduleKey,
+    tipoTramite: input.tipoTramite ?? 'solicitud_normativa',
     matricula: input.matricula,
+    unidad: input.unidad ?? 'UNIDAD-SIN-DEFINIR',
+    estado: 'pendiente',
+    normativa: {
+      clave: input.moduleKey,
+      numeral: '',
+    },
+    documentos: [],
+  })
+
+  const details = readDetails()
+  details[detailKey(created.id)] = {
     detalle: input.detalle.trim(),
     fecha: input.fecha,
-    createdAt: new Date().toISOString(),
-    status: 'pendiente',
   }
+  writeDetails(details)
 
-  const all = readAll()
-  all.unshift(item)
-  writeAll(all)
-
-  return item
+  return toModuleRequest(created, details[detailKey(created.id)])
 }

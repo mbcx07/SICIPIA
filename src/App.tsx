@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import './App.css'
 import { createModuleRequest, listModuleRequests, type ModuleRequest } from './services/modules.service'
 import { createPase, listPasesByMatricula } from './services/pases.service'
-import type { PaseRequest, Role, UserSession } from './types'
+import type { Role, UserSession } from './types'
 
 const ADMIN_MATRICULA = '99032103'
 const ADMIN_NAME = 'Moisés Beltrán Castro'
@@ -13,26 +13,66 @@ type ActiveSession = UserSession & {
   displayName: string
 }
 
+type ModuleKey = 'pases' | 'vacaciones' | 'licencia'
+
 type ModuleDef = {
-  key: string
-  label: string
-  area: 'trabajador' | 'jefeServicio' | 'personal' | 'ooad'
+  key: ModuleKey
+  title: string
+  shortTitle: string
+  description: string
+  formatKey: string
+  legalReference: string
+  legalReferenceIsPlaceholder?: boolean
+  allowedRoles: Role[]
+  menu: Array<{ key: string; label: string }>
 }
 
 const moduleDefs: ModuleDef[] = [
-  { key: 'licencia', label: 'Solicitud de Licencia', area: 'trabajador' },
-  { key: 'vacaciones', label: 'Solicitud de día a cuenta de vacaciones', area: 'trabajador' },
-  { key: 'estatusReclamaciones', label: 'Estatus de entrega y reclamaciones', area: 'trabajador' },
-  { key: 'tiempoExtra', label: 'Solicitud de Tiempo Extra', area: 'jefeServicio' },
-  { key: 'guardiaFestiva', label: 'Solicitud de Pago de Guardia Festiva', area: 'jefeServicio' },
-  { key: 'sustitucion', label: 'Solicitud de Sustitución', area: 'jefeServicio' },
-  { key: 'nivelacion', label: 'Solicitud de Nivelación', area: 'jefeServicio' },
-  { key: 'recepcionDocs', label: 'Recepción de documentos', area: 'personal' },
-  { key: 'reclamaciones', label: 'Solicitud de reclamaciones', area: 'personal' },
-  { key: 'xlsx', label: 'Actualización masiva (XLSX)', area: 'personal' },
-  { key: 'catalogos', label: 'Catálogos: categorías y tipos de documento', area: 'personal' },
-  { key: 'gestionGlobal', label: 'Gestión global de reclamaciones y críticas de nómina', area: 'ooad' },
-  { key: 'seguimientoQr', label: 'Recepción/seguimiento global por QR', area: 'ooad' },
+  {
+    key: 'pases',
+    title: 'Módulo normativo de Pases',
+    shortTitle: 'Pases',
+    description: 'Gestión de solicitudes de pase del personal y seguimiento de estatus.',
+    formatKey: 'F-SICIP-PAS-01 (placeholder)',
+    legalReference: 'Referencia normativa en validación por Área de Personal (placeholder etiquetado).',
+    legalReferenceIsPlaceholder: true,
+    allowedRoles: ['trabajador', 'jefeServicio', 'personal', 'ooad'],
+    menu: [
+      { key: 'captura', label: 'Captura de pase' },
+      { key: 'historial', label: 'Historial de pases' },
+      { key: 'normatividad', label: 'Normatividad' },
+    ],
+  },
+  {
+    key: 'vacaciones',
+    title: 'Módulo normativo de Vacaciones',
+    shortTitle: 'Vacaciones',
+    description: 'Solicitud y control de días a cuenta de vacaciones del trabajador.',
+    formatKey: 'F-SICIP-VAC-01 (placeholder)',
+    legalReference: 'Contrato Colectivo IMSS y lineamientos internos (placeholder etiquetado).',
+    legalReferenceIsPlaceholder: true,
+    allowedRoles: ['trabajador', 'personal', 'ooad'],
+    menu: [
+      { key: 'captura', label: 'Nueva solicitud' },
+      { key: 'seguimiento', label: 'Seguimiento' },
+      { key: 'normatividad', label: 'Fundamento' },
+    ],
+  },
+  {
+    key: 'licencia',
+    title: 'Módulo normativo de Licencia',
+    shortTitle: 'Licencia',
+    description: 'Registro de solicitudes de licencia con evidencia y motivo.',
+    formatKey: 'F-SICIP-LIC-01 (placeholder)',
+    legalReference: 'Reglamento Interior de Trabajo y normativa aplicable (placeholder etiquetado).',
+    legalReferenceIsPlaceholder: true,
+    allowedRoles: ['trabajador', 'jefeServicio', 'personal', 'ooad'],
+    menu: [
+      { key: 'captura', label: 'Solicitar licencia' },
+      { key: 'validacion', label: 'Validación interna' },
+      { key: 'normatividad', label: 'Criterios normativos' },
+    ],
+  },
 ]
 
 const roleLabel: Record<Role, string> = {
@@ -45,42 +85,54 @@ const roleLabel: Record<Role, string> = {
 function App() {
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [loginError, setLoginError] = useState('')
+  const [activeView, setActiveView] = useState<'dashboard' | ModuleKey>('dashboard')
 
   const [fechaInicio, setFechaInicio] = useState('')
   const [fechaFin, setFechaFin] = useState('')
   const [motivo, setMotivo] = useState('')
-  const [misPases, setMisPases] = useState<PaseRequest[]>([])
 
   const [moduleRecords, setModuleRecords] = useState<Record<string, ModuleRequest[]>>({})
   const [detalleByModule, setDetalleByModule] = useState<Record<string, string>>({})
   const [fechaByModule, setFechaByModule] = useState<Record<string, string>>({})
+  const [activeMenuByModule, setActiveMenuByModule] = useState<Record<string, string>>({})
 
   const availableModules = useMemo(() => {
     if (!session) return []
     if (session.isSuperUser) return moduleDefs
-
-    const areasByRole: Record<Role, ModuleDef['area'][]> = {
-      trabajador: ['trabajador'],
-      jefeServicio: ['jefeServicio'],
-      personal: ['personal'],
-      ooad: ['ooad'],
-    }
-
-    return moduleDefs.filter((m) => areasByRole[session.role].includes(m.area))
+    return moduleDefs.filter((m) => m.allowedRoles.includes(session.role))
   }, [session])
 
   useEffect(() => {
     async function loadData() {
       if (!session) return
 
-      const pases = await listPasesByMatricula(session.matricula)
-      setMisPases(pases)
-
       const records: Record<string, ModuleRequest[]> = {}
       for (const moduleDef of availableModules) {
-        records[moduleDef.key] = await listModuleRequests(session.matricula, moduleDef.key)
+        if (moduleDef.key === 'pases') {
+          const pases = await listPasesByMatricula(session.matricula)
+          records[moduleDef.key] = pases.map((item) => ({
+            id: item.id,
+            folio: `PASE-${item.id.slice(0, 8).toUpperCase()}`,
+            moduleKey: 'pases',
+            tipoTramite: 'pase',
+            matricula: item.matricula,
+            unidad: 'UNIDAD-SIN-DEFINIR',
+            detalle: `${item.motivo} (${item.fechaInicio} a ${item.fechaFin})`,
+            fecha: item.fechaInicio,
+            createdAt: item.createdAt,
+            status: item.status,
+          }))
+        } else {
+          records[moduleDef.key] = await listModuleRequests(session.matricula, moduleDef.key)
+        }
       }
       setModuleRecords(records)
+
+      const nextMenu: Record<string, string> = {}
+      for (const mod of availableModules) {
+        nextMenu[mod.key] = mod.menu[0]?.key ?? 'captura'
+      }
+      setActiveMenuByModule((current) => ({ ...nextMenu, ...current }))
     }
 
     void loadData()
@@ -107,6 +159,7 @@ function App() {
       isSuperUser,
       displayName: isSuperUser ? ADMIN_NAME : correo,
     })
+    setActiveView('dashboard')
     setLoginError('')
   }
 
@@ -118,6 +171,7 @@ function App() {
       isSuperUser: true,
       displayName: ADMIN_NAME,
     })
+    setActiveView('dashboard')
     setLoginError('')
   }
 
@@ -127,6 +181,7 @@ function App() {
     setFechaFin('')
     setMotivo('')
     setModuleRecords({})
+    setActiveView('dashboard')
   }
 
   async function onCreatePase(event: FormEvent<HTMLFormElement>) {
@@ -140,13 +195,30 @@ function App() {
       motivo,
     })
 
-    setMisPases((current) => [created, ...current])
+    const asModuleRequest: ModuleRequest = {
+      id: created.id,
+      folio: `PASE-${created.id.slice(0, 8).toUpperCase()}`,
+      moduleKey: 'pases',
+      tipoTramite: 'pase',
+      matricula: created.matricula,
+      unidad: 'UNIDAD-SIN-DEFINIR',
+      detalle: `${created.motivo} (${created.fechaInicio} a ${created.fechaFin})`,
+      fecha: created.fechaInicio,
+      createdAt: created.createdAt,
+      status: created.status,
+    }
+
+    setModuleRecords((current) => ({
+      ...current,
+      pases: [asModuleRequest, ...(current.pases ?? [])],
+    }))
+
     setFechaInicio('')
     setFechaFin('')
     setMotivo('')
   }
 
-  async function onCreateModuleRequest(moduleKey: string) {
+  async function onCreateModuleRequest(moduleKey: Exclude<ModuleKey, 'pases'>) {
     if (!session) return
     const detalle = (detalleByModule[moduleKey] ?? '').trim()
     const fecha = fechaByModule[moduleKey] ?? ''
@@ -167,11 +239,13 @@ function App() {
     setFechaByModule((current) => ({ ...current, [moduleKey]: '' }))
   }
 
+  const activeModule = activeView === 'dashboard' ? null : availableModules.find((m) => m.key === activeView) ?? null
+
   return (
     <main className="container">
       <header className="header">
         <div>
-          <h1>SICIP</h1>
+          <h1>SICIP · Portal Institucional</h1>
           <p>Sistema Integral de Captura de Información de Personal</p>
         </div>
         {session && (
@@ -214,74 +288,145 @@ function App() {
         </section>
       ) : (
         <>
-          <section className="card">
-            <h2>Panel</h2>
+          <section className="card panel-card">
+            <h2>Panel de sesión</h2>
             <p>
-              Sesión activa: <strong>{session.displayName}</strong> · matrícula <strong>{session.matricula}</strong> ·{' '}
+              Usuario: <strong>{session.displayName}</strong> · matrícula <strong>{session.matricula}</strong> ·{' '}
               <strong>{session.isSuperUser ? 'Acceso Máximo' : roleLabel[session.role]}</strong>
             </p>
           </section>
 
-          <section className="card">
-            <h2>Solicitudes de Pases</h2>
-            <form className="form" onSubmit={onCreatePase}>
-              <label>
-                Fecha inicio
-                <input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
-              </label>
-              <label>
-                Fecha fin
-                <input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
-              </label>
-              <label>
-                Motivo
-                <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
-              </label>
-              <button type="submit">Crear solicitud</button>
-            </form>
-            <ul>
-              {misPases.map((pase) => (
-                <li key={pase.id}>
-                  {pase.fechaInicio} → {pase.fechaFin} · {pase.motivo} · {pase.status}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {availableModules.map((moduleDef) => (
-            <section className="card" key={moduleDef.key}>
-              <h2>{moduleDef.label}</h2>
-              <div className="form">
-                <label>
-                  Fecha
-                  <input
-                    type="date"
-                    value={fechaByModule[moduleDef.key] ?? ''}
-                    onChange={(e) => setFechaByModule((current) => ({ ...current, [moduleDef.key]: e.target.value }))}
-                  />
-                </label>
-                <label>
-                  Detalle
-                  <textarea
-                    rows={3}
-                    value={detalleByModule[moduleDef.key] ?? ''}
-                    onChange={(e) => setDetalleByModule((current) => ({ ...current, [moduleDef.key]: e.target.value }))}
-                  />
-                </label>
-                <button type="button" onClick={() => onCreateModuleRequest(moduleDef.key)}>
-                  Registrar
-                </button>
-              </div>
-
-              <ul>
-                {(moduleRecords[moduleDef.key] ?? []).map((item) => (
-                  <li key={item.id}>
-                    {item.fecha || 'Sin fecha'} · {item.detalle} · {item.status}
-                  </li>
+          {activeView === 'dashboard' ? (
+            <section className="card">
+              <h2>Dashboard de módulos</h2>
+              <div className="dashboard-grid">
+                {availableModules.map((moduleDef) => (
+                  <article key={moduleDef.key} className="module-card">
+                    <h3>{moduleDef.shortTitle}</h3>
+                    <p>{moduleDef.description}</p>
+                    <button type="button" onClick={() => setActiveView(moduleDef.key)}>
+                      Entrar al módulo
+                    </button>
+                  </article>
                 ))}
-              </ul>
+              </div>
             </section>
-          ))}
+          ) : (
+            activeModule && (
+              <section className="card module-layout">
+                <aside className="module-sidebar">
+                  <button type="button" className="secondary" onClick={() => setActiveView('dashboard')}>
+                    ← Volver al dashboard
+                  </button>
+                  <h3>{activeModule.shortTitle}</h3>
+                  <nav className="module-menu">
+                    {activeModule.menu.map((menuItem) => (
+                      <button
+                        type="button"
+                        key={menuItem.key}
+                        className={activeMenuByModule[activeModule.key] === menuItem.key ? 'active' : 'secondary'}
+                        onClick={() =>
+                          setActiveMenuByModule((current) => ({
+                            ...current,
+                            [activeModule.key]: menuItem.key,
+                          }))
+                        }
+                      >
+                        {menuItem.label}
+                      </button>
+                    ))}
+                  </nav>
+                </aside>
+
+                <div className="module-content">
+                  <header className="module-header">
+                    <h2>{activeModule.title}</h2>
+                    <p>
+                      <strong>Clave de formato:</strong> {activeModule.formatKey}
+                    </p>
+                    <p>
+                      <strong>Referencia normativa:</strong> {activeModule.legalReference}{' '}
+                      {activeModule.legalReferenceIsPlaceholder && <span className="tag">Placeholder</span>}
+                    </p>
+                  </header>
+
+                  {(activeMenuByModule[activeModule.key] ?? activeModule.menu[0]?.key) === 'normatividad' ? (
+                    <article className="panel-subcard">
+                      <h4>Ficha normativa del módulo</h4>
+                      <p className="muted">
+                        Esta sección concentra la clave del formato, fundamento legal y notas de actualización para{' '}
+                        {activeModule.shortTitle}.
+                      </p>
+                    </article>
+                  ) : (
+                    <>
+                      {activeModule.key === 'pases' ? (
+                        <form className="form" onSubmit={onCreatePase}>
+                          <label>
+                            Fecha inicio
+                            <input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
+                          </label>
+                          <label>
+                            Fecha fin
+                            <input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
+                          </label>
+                          <label>
+                            Motivo
+                            <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
+                          </label>
+                          <button type="submit">Registrar solicitud de pase</button>
+                        </form>
+                      ) : (
+                        <div className="form">
+                          <label>
+                            Fecha
+                            <input
+                              type="date"
+                              value={fechaByModule[activeModule.key] ?? ''}
+                              onChange={(e) =>
+                                setFechaByModule((current) => ({ ...current, [activeModule.key]: e.target.value }))
+                              }
+                            />
+                          </label>
+                          <label>
+                            Detalle de la solicitud
+                            <textarea
+                              rows={3}
+                              value={detalleByModule[activeModule.key] ?? ''}
+                              onChange={(e) =>
+                                setDetalleByModule((current) => ({ ...current, [activeModule.key]: e.target.value }))
+                              }
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeModule.key !== 'pases') {
+                                void onCreateModuleRequest(activeModule.key)
+                              }
+                            }}
+                          >
+                            Registrar solicitud de {activeModule.shortTitle.toLowerCase()}
+                          </button>
+                        </div>
+                      )}
+
+                      <article className="panel-subcard">
+                        <h4>Historial</h4>
+                        <ul>
+                          {(moduleRecords[activeModule.key] ?? []).map((item) => (
+                            <li key={item.id}>
+                              {item.fecha || 'Sin fecha'} · {item.detalle} · {item.status}
+                            </li>
+                          ))}
+                        </ul>
+                      </article>
+                    </>
+                  )}
+                </div>
+              </section>
+            )
+          )}
         </>
       )}
     </main>
