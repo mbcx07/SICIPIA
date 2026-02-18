@@ -1,5 +1,5 @@
 #root {
-  max-width: 1240px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -13,30 +13,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #0b462c, #157347);
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0a3b25, #127a49);
   color: #fff;
-  box-shadow: 0 10px 24px rgba(10, 61, 37, 0.2);
+  box-shadow: 0 14px 28px rgba(10, 61, 37, 0.2);
 }
 
 .header h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.58rem;
 }
 
 .header p {
   margin: 2px 0 0;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .card {
-  border: 1px solid #d8e5dc;
-  border-radius: 14px;
+  border: 1px solid #d7e5dc;
+  border-radius: 16px;
   padding: 18px;
   background: #ffffff;
-  box-shadow: 0 6px 18px rgba(16, 54, 33, 0.08);
+  box-shadow: 0 8px 18px rgba(16, 54, 33, 0.08);
 }
 
 .card h2,
@@ -46,13 +46,41 @@
   margin-top: 0;
 }
 
+.login-card {
+  max-width: 560px;
+}
+
 .panel-card {
-  background: #f4fbf7;
+  background: #f2faf5;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.metrics-grid article {
+  border: 1px solid #d2e5d8;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fbfffc;
+}
+
+.metrics-grid h4 {
+  margin: 0 0 4px;
+  color: #2a6548;
+  font-size: 0.92rem;
+}
+
+.metrics-grid strong {
+  font-size: 1.5rem;
+  color: #0b462c;
 }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 12px;
 }
 
@@ -60,18 +88,22 @@
   border: 1px solid #c9dfd2;
   border-radius: 12px;
   padding: 14px;
-  background: #f9fdfb;
+  background: linear-gradient(180deg, #f8fdfb 0%, #f1f9f4 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .module-layout {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 270px 1fr;
   gap: 16px;
 }
 
 .module-sidebar {
   border-right: 1px solid #d8e5dc;
-  padding-right: 12px;
+  padding-right: 14px;
   display: grid;
   gap: 10px;
   align-content: start;
@@ -89,21 +121,30 @@
 
 .module-header {
   border: 1px solid #cfe5d8;
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 14px;
   background: #f4fbf7;
 }
 
 .panel-subcard {
   border: 1px solid #dbe9e1;
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 14px;
   background: #fcfffd;
 }
 
 .form {
   display: grid;
   gap: 12px;
+}
+
+.form-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.two-cols {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 }
 
 label {
@@ -145,7 +186,7 @@ button:hover {
 }
 
 button.secondary {
-  background: #e9f5ee;
+  background: #e8f3ec;
   color: #0f5132;
 }
 
@@ -153,13 +194,68 @@ button.active {
   background: #0f5132;
 }
 
-ul {
-  margin: 8px 0 0;
-  padding-left: 20px;
+.actions-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-li {
-  margin-bottom: 4px;
+.table-wrap {
+  overflow-x: auto;
+}
+
+.status-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+
+.status-table th,
+.status-table td {
+  border-bottom: 1px solid #e2eee7;
+  text-align: left;
+  vertical-align: top;
+  padding: 10px;
+}
+
+.status-table th {
+  color: #2a6548;
+  background: #f5fbf7;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.status-draft {
+  background: #eef1f6;
+  color: #425466;
+}
+
+.status-enviado {
+  background: #e8f1ff;
+  color: #1d4ed8;
+}
+
+.status-revision {
+  background: #fff4e5;
+  color: #b45309;
+}
+
+.status-aprobado {
+  background: #dff5e8;
+  color: #0f5132;
+}
+
+.status-rechazado {
+  background: #fde9e8;
+  color: #b42318;
 }
 
 .muted {
@@ -174,6 +270,12 @@ li {
   border-radius: 999px;
   background: #dff5e8;
   color: #0f5132;
+}
+
+.info-msg {
+  color: #0f5132;
+  margin: 0;
+  font-weight: 600;
 }
 
 .error {

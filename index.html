@@ -1,22 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/SICIPIA/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>sicip</title>
-    <script type="module" crossorigin src="/SICIPIA/assets/index-BZf4OomF.js"></script>
-    <link rel="stylesheet" crossorigin href="/SICIPIA/assets/index-yU2_GXLI.css">
+    <title>SICIP</title>
   </head>
   <body>
-    <div id="root" style="padding:16px;font-family:Inter,Arial,sans-serif;color:#0f5132;">Cargando SICIP…</div>
-    <script>
-      window.addEventListener('error', function () {
-        var el = document.getElementById('root');
-        if (el && (!el.innerText || el.innerText.includes('Cargando SICIP'))) {
-          el.innerHTML = 'SICIP no pudo iniciar en este navegador. Recarga con Ctrl+F5 o abre en modo incógnito.';
-        }
-      });
-    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

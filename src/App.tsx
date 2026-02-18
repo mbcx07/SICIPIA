@@ -14,6 +14,26 @@ type ActiveSession = UserSession & {
 }
 
 type ModuleKey = 'pases' | 'vacaciones' | 'licencia'
+type ViewKey = 'dashboard' | ModuleKey
+
+type UiStatus = 'draft' | 'enviado' | 'revision' | 'aprobado' | 'rechazado'
+
+type DraftRecord = {
+  id: string
+  moduleKey: ModuleKey
+  detalle: string
+  fecha: string
+  createdAt: string
+}
+
+type ListRecord = {
+  id: string
+  folio: string
+  detalle: string
+  fecha: string
+  createdAt: string
+  uiStatus: UiStatus
+}
 
 type ModuleDef = {
   key: ModuleKey
@@ -32,14 +52,14 @@ const moduleDefs: ModuleDef[] = [
     key: 'pases',
     title: 'Módulo normativo de Pases',
     shortTitle: 'Pases',
-    description: 'Gestión de solicitudes de pase del personal y seguimiento de estatus.',
+    description: 'Gestión integral de solicitudes de pase con validación y seguimiento de estatus.',
     formatKey: 'F-SICIP-PAS-01 (placeholder)',
     legalReference: 'Referencia normativa en validación por Área de Personal (placeholder etiquetado).',
     legalReferenceIsPlaceholder: true,
     allowedRoles: ['trabajador', 'jefeServicio', 'personal', 'ooad'],
     menu: [
-      { key: 'captura', label: 'Captura de pase' },
-      { key: 'historial', label: 'Historial de pases' },
+      { key: 'captura', label: 'Captura transaccional' },
+      { key: 'historial', label: 'Bandeja y estatus' },
       { key: 'normatividad', label: 'Normatividad' },
     ],
   },
@@ -47,14 +67,14 @@ const moduleDefs: ModuleDef[] = [
     key: 'vacaciones',
     title: 'Módulo normativo de Vacaciones',
     shortTitle: 'Vacaciones',
-    description: 'Solicitud y control de días a cuenta de vacaciones del trabajador.',
+    description: 'Solicitud de periodos vacacionales con control por días, observaciones y seguimiento.',
     formatKey: 'F-SICIP-VAC-01 (placeholder)',
     legalReference: 'Contrato Colectivo IMSS y lineamientos internos (placeholder etiquetado).',
     legalReferenceIsPlaceholder: true,
     allowedRoles: ['trabajador', 'personal', 'ooad'],
     menu: [
-      { key: 'captura', label: 'Nueva solicitud' },
-      { key: 'seguimiento', label: 'Seguimiento' },
+      { key: 'captura', label: 'Solicitud transaccional' },
+      { key: 'historial', label: 'Bandeja y estatus' },
       { key: 'normatividad', label: 'Fundamento' },
     ],
   },
@@ -62,14 +82,14 @@ const moduleDefs: ModuleDef[] = [
     key: 'licencia',
     title: 'Módulo normativo de Licencia',
     shortTitle: 'Licencia',
-    description: 'Registro de solicitudes de licencia con evidencia y motivo.',
+    description: 'Registro de licencias con trazabilidad, soporte y criterio normativo.',
     formatKey: 'F-SICIP-LIC-01 (placeholder)',
     legalReference: 'Reglamento Interior de Trabajo y normativa aplicable (placeholder etiquetado).',
     legalReferenceIsPlaceholder: true,
     allowedRoles: ['trabajador', 'jefeServicio', 'personal', 'ooad'],
     menu: [
-      { key: 'captura', label: 'Solicitar licencia' },
-      { key: 'validacion', label: 'Validación interna' },
+      { key: 'captura', label: 'Solicitud transaccional' },
+      { key: 'historial', label: 'Bandeja y estatus' },
       { key: 'normatividad', label: 'Criterios normativos' },
     ],
   },
@@ -82,25 +102,95 @@ const roleLabel: Record<Role, string> = {
   ooad: 'OOAD',
 }
 
+const statusLabel: Record<UiStatus, string> = {
+  draft: 'Draft',
+  enviado: 'Enviado',
+  revision: 'Revisión',
+  aprobado: 'Aprobado',
+  rechazado: 'Rechazado',
+}
+
+function toUiStatus(status: ModuleRequest['status']): UiStatus {
+  if (status === 'en_revision') return 'revision'
+  if (status === 'aprobado') return 'aprobado'
+  if (status === 'rechazado') return 'rechazado'
+  return 'enviado'
+}
+
+function nowIsoDate() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function buildDraftRecord(moduleKey: ModuleKey, detalle: string, fecha: string): DraftRecord {
+  const createdAt = new Date().toISOString()
+  return {
+    id: crypto.randomUUID(),
+    moduleKey,
+    detalle,
+    fecha,
+    createdAt,
+  }
+}
+
+function formatDate(value: string) {
+  return value || 'Sin fecha'
+}
+
 function App() {
   const [session, setSession] = useState<ActiveSession | null>(null)
   const [loginError, setLoginError] = useState('')
-  const [activeView, setActiveView] = useState<'dashboard' | ModuleKey>('dashboard')
-
-  const [fechaInicio, setFechaInicio] = useState('')
-  const [fechaFin, setFechaFin] = useState('')
-  const [motivo, setMotivo] = useState('')
+  const [activeView, setActiveView] = useState<ViewKey>('dashboard')
+  const [activeMenuByModule, setActiveMenuByModule] = useState<Record<string, string>>({})
 
   const [moduleRecords, setModuleRecords] = useState<Record<string, ModuleRequest[]>>({})
-  const [detalleByModule, setDetalleByModule] = useState<Record<string, string>>({})
-  const [fechaByModule, setFechaByModule] = useState<Record<string, string>>({})
-  const [activeMenuByModule, setActiveMenuByModule] = useState<Record<string, string>>({})
+  const [draftRecords, setDraftRecords] = useState<Record<string, DraftRecord[]>>({})
+  const [feedbackByModule, setFeedbackByModule] = useState<Record<string, string>>({})
+
+  const [paseForm, setPaseForm] = useState({
+    tipoPase: 'ordinario',
+    fechaInicio: '',
+    fechaFin: '',
+    horaSalida: '',
+    horaRegreso: '',
+    motivo: '',
+    cubreGuardia: 'No',
+    contacto: '',
+    observaciones: '',
+  })
+
+  const [vacacionesForm, setVacacionesForm] = useState({
+    periodo: '',
+    fechaInicio: '',
+    fechaFin: '',
+    diasSolicitados: '',
+    domicilio: '',
+    telefono: '',
+    observaciones: '',
+  })
+
+  const [licenciaForm, setLicenciaForm] = useState({
+    tipoLicencia: 'administrativa',
+    conGoce: 'No',
+    fechaInicio: '',
+    fechaFin: '',
+    motivo: '',
+    fundamento: '',
+    documentoSoporte: '',
+  })
 
   const availableModules = useMemo(() => {
     if (!session) return []
     if (session.isSuperUser) return moduleDefs
     return moduleDefs.filter((m) => m.allowedRoles.includes(session.role))
   }, [session])
+
+  useEffect(() => {
+    const nextMenu: Record<string, string> = {}
+    for (const mod of availableModules) {
+      nextMenu[mod.key] = mod.menu[0]?.key ?? 'captura'
+    }
+    setActiveMenuByModule((current) => ({ ...nextMenu, ...current }))
+  }, [availableModules])
 
   useEffect(() => {
     async function loadData() {
@@ -117,7 +207,7 @@ function App() {
             tipoTramite: 'pase',
             matricula: item.matricula,
             unidad: 'UNIDAD-SIN-DEFINIR',
-            detalle: `${item.motivo} (${item.fechaInicio} a ${item.fechaFin})`,
+            detalle: item.motivo,
             fecha: item.fechaInicio,
             createdAt: item.createdAt,
             status: item.status,
@@ -127,16 +217,23 @@ function App() {
         }
       }
       setModuleRecords(records)
-
-      const nextMenu: Record<string, string> = {}
-      for (const mod of availableModules) {
-        nextMenu[mod.key] = mod.menu[0]?.key ?? 'captura'
-      }
-      setActiveMenuByModule((current) => ({ ...nextMenu, ...current }))
+      setDraftRecords({})
     }
 
     void loadData()
   }, [session, availableModules])
+
+  const activeModule = activeView === 'dashboard' ? null : availableModules.find((m) => m.key === activeView) ?? null
+
+  const dashboardStats = useMemo(() => {
+    const totalSent = Object.values(moduleRecords).reduce((acc, items) => acc + items.length, 0)
+    const totalDrafts = Object.values(draftRecords).reduce((acc, items) => acc + items.length, 0)
+    const aprobados = Object.values(moduleRecords)
+      .flat()
+      .filter((item) => toUiStatus(item.status) === 'aprobado').length
+
+    return { totalSent, totalDrafts, aprobados }
+  }, [moduleRecords, draftRecords])
 
   function onLoginSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -177,22 +274,50 @@ function App() {
 
   function onLogout() {
     setSession(null)
-    setFechaInicio('')
-    setFechaFin('')
-    setMotivo('')
     setModuleRecords({})
+    setDraftRecords({})
+    setFeedbackByModule({})
     setActiveView('dashboard')
   }
 
-  async function onCreatePase(event: FormEvent<HTMLFormElement>) {
+  function updateFeedback(moduleKey: ModuleKey, message: string) {
+    setFeedbackByModule((current) => ({ ...current, [moduleKey]: message }))
+  }
+
+  function saveDraft(moduleKey: ModuleKey, detalle: string, fecha: string) {
+    if (!detalle.trim()) return
+    setDraftRecords((current) => ({
+      ...current,
+      [moduleKey]: [buildDraftRecord(moduleKey, detalle.trim(), fecha), ...(current[moduleKey] ?? [])],
+    }))
+    updateFeedback(moduleKey, 'Borrador guardado correctamente.')
+  }
+
+  async function submitPase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!session || !fechaInicio || !fechaFin || !motivo.trim()) return
+    if (!session) return
+
+    const required = [paseForm.fechaInicio, paseForm.fechaFin, paseForm.motivo.trim()]
+    if (required.some((item) => !item)) {
+      updateFeedback('pases', 'Completa los campos obligatorios de la solicitud de pase.')
+      return
+    }
+
+    const detail = [
+      `Tipo: ${paseForm.tipoPase}`,
+      `Rango: ${paseForm.fechaInicio} a ${paseForm.fechaFin}`,
+      `Horario: ${paseForm.horaSalida || 'NA'} - ${paseForm.horaRegreso || 'NA'}`,
+      `Cubre guardia: ${paseForm.cubreGuardia}`,
+      `Motivo: ${paseForm.motivo}`,
+      `Contacto: ${paseForm.contacto || 'NA'}`,
+      `Obs: ${paseForm.observaciones || 'NA'}`,
+    ].join(' | ')
 
     const created = await createPase({
       matricula: session.matricula,
-      fechaInicio,
-      fechaFin,
-      motivo,
+      fechaInicio: paseForm.fechaInicio,
+      fechaFin: paseForm.fechaFin,
+      motivo: detail,
     })
 
     const asModuleRequest: ModuleRequest = {
@@ -202,7 +327,7 @@ function App() {
       tipoTramite: 'pase',
       matricula: created.matricula,
       unidad: 'UNIDAD-SIN-DEFINIR',
-      detalle: `${created.motivo} (${created.fechaInicio} a ${created.fechaFin})`,
+      detalle: created.motivo,
       fecha: created.fechaInicio,
       createdAt: created.createdAt,
       status: created.status,
@@ -213,33 +338,313 @@ function App() {
       pases: [asModuleRequest, ...(current.pases ?? [])],
     }))
 
-    setFechaInicio('')
-    setFechaFin('')
-    setMotivo('')
+    setPaseForm({
+      tipoPase: 'ordinario',
+      fechaInicio: '',
+      fechaFin: '',
+      horaSalida: '',
+      horaRegreso: '',
+      motivo: '',
+      cubreGuardia: 'No',
+      contacto: '',
+      observaciones: '',
+    })
+    updateFeedback('pases', 'Solicitud enviada correctamente.')
   }
 
-  async function onCreateModuleRequest(moduleKey: Exclude<ModuleKey, 'pases'>) {
-    if (!session) return
-    const detalle = (detalleByModule[moduleKey] ?? '').trim()
-    const fecha = fechaByModule[moduleKey] ?? ''
-    if (!detalle) return
+  async function submitModuleRequest(moduleKey: 'vacaciones' | 'licencia', detalle: string, fecha: string, tipoTramite: string) {
+    if (!session || !detalle.trim()) {
+      updateFeedback(moduleKey, 'Completa la información requerida antes de enviar.')
+      return
+    }
 
     const created = await createModuleRequest({
       moduleKey,
       matricula: session.matricula,
       detalle,
       fecha,
+      tipoTramite,
     })
 
     setModuleRecords((current) => ({
       ...current,
       [moduleKey]: [created, ...(current[moduleKey] ?? [])],
     }))
-    setDetalleByModule((current) => ({ ...current, [moduleKey]: '' }))
-    setFechaByModule((current) => ({ ...current, [moduleKey]: '' }))
+    updateFeedback(moduleKey, 'Solicitud enviada correctamente.')
   }
 
-  const activeModule = activeView === 'dashboard' ? null : availableModules.find((m) => m.key === activeView) ?? null
+  async function submitVacaciones(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const detalle = [
+      `Periodo: ${vacacionesForm.periodo}`,
+      `Rango: ${vacacionesForm.fechaInicio} a ${vacacionesForm.fechaFin}`,
+      `Días solicitados: ${vacacionesForm.diasSolicitados}`,
+      `Domicilio: ${vacacionesForm.domicilio || 'NA'}`,
+      `Teléfono: ${vacacionesForm.telefono || 'NA'}`,
+      `Obs: ${vacacionesForm.observaciones || 'NA'}`,
+    ].join(' | ')
+
+    await submitModuleRequest('vacaciones', detalle, vacacionesForm.fechaInicio, 'solicitud_vacaciones')
+    setVacacionesForm({
+      periodo: '',
+      fechaInicio: '',
+      fechaFin: '',
+      diasSolicitados: '',
+      domicilio: '',
+      telefono: '',
+      observaciones: '',
+    })
+  }
+
+  async function submitLicencia(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const detalle = [
+      `Tipo: ${licenciaForm.tipoLicencia}`,
+      `Con goce: ${licenciaForm.conGoce}`,
+      `Rango: ${licenciaForm.fechaInicio} a ${licenciaForm.fechaFin}`,
+      `Motivo: ${licenciaForm.motivo}`,
+      `Fundamento: ${licenciaForm.fundamento || 'NA'}`,
+      `Soporte: ${licenciaForm.documentoSoporte || 'NA'}`,
+    ].join(' | ')
+
+    await submitModuleRequest('licencia', detalle, licenciaForm.fechaInicio, 'solicitud_licencia')
+    setLicenciaForm({
+      tipoLicencia: 'administrativa',
+      conGoce: 'No',
+      fechaInicio: '',
+      fechaFin: '',
+      motivo: '',
+      fundamento: '',
+      documentoSoporte: '',
+    })
+  }
+
+  function moduleListRecords(moduleKey: ModuleKey): ListRecord[] {
+    const sent = (moduleRecords[moduleKey] ?? []).map((item) => ({
+      id: item.id,
+      folio: item.folio,
+      detalle: item.detalle,
+      fecha: item.fecha,
+      createdAt: item.createdAt,
+      uiStatus: toUiStatus(item.status),
+    }))
+
+    const drafts = (draftRecords[moduleKey] ?? []).map((item) => ({
+      id: item.id,
+      folio: `DRAFT-${item.id.slice(0, 8).toUpperCase()}`,
+      detalle: item.detalle,
+      fecha: item.fecha,
+      createdAt: item.createdAt,
+      uiStatus: 'draft' as const,
+    }))
+
+    return [...drafts, ...sent].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
+
+  function renderCapture(moduleKey: ModuleKey) {
+    if (moduleKey === 'pases') {
+      return (
+        <form className="form" onSubmit={submitPase}>
+          <div className="form-grid two-cols">
+            <label>
+              Tipo de pase
+              <select
+                value={paseForm.tipoPase}
+                onChange={(e) => setPaseForm((c) => ({ ...c, tipoPase: e.target.value }))}
+              >
+                <option value="ordinario">Ordinario</option>
+                <option value="extraordinario">Extraordinario</option>
+                <option value="comision">Comisión</option>
+              </select>
+            </label>
+            <label>
+              Cubre guardia
+              <select
+                value={paseForm.cubreGuardia}
+                onChange={(e) => setPaseForm((c) => ({ ...c, cubreGuardia: e.target.value }))}
+              >
+                <option value="No">No</option>
+                <option value="Sí">Sí</option>
+              </select>
+            </label>
+            <label>
+              Fecha inicio
+              <input type="date" value={paseForm.fechaInicio} onChange={(e) => setPaseForm((c) => ({ ...c, fechaInicio: e.target.value }))} />
+            </label>
+            <label>
+              Fecha fin
+              <input type="date" value={paseForm.fechaFin} onChange={(e) => setPaseForm((c) => ({ ...c, fechaFin: e.target.value }))} />
+            </label>
+            <label>
+              Hora salida
+              <input type="time" value={paseForm.horaSalida} onChange={(e) => setPaseForm((c) => ({ ...c, horaSalida: e.target.value }))} />
+            </label>
+            <label>
+              Hora regreso
+              <input type="time" value={paseForm.horaRegreso} onChange={(e) => setPaseForm((c) => ({ ...c, horaRegreso: e.target.value }))} />
+            </label>
+          </div>
+          <label>
+            Motivo
+            <textarea rows={3} value={paseForm.motivo} onChange={(e) => setPaseForm((c) => ({ ...c, motivo: e.target.value }))} />
+          </label>
+          <div className="form-grid two-cols">
+            <label>
+              Contacto durante ausencia
+              <input value={paseForm.contacto} onChange={(e) => setPaseForm((c) => ({ ...c, contacto: e.target.value }))} placeholder="Teléfono o extensión" />
+            </label>
+            <label>
+              Observaciones adicionales
+              <input value={paseForm.observaciones} onChange={(e) => setPaseForm((c) => ({ ...c, observaciones: e.target.value }))} />
+            </label>
+          </div>
+          <div className="actions-row">
+            <button type="button" className="secondary" onClick={() => saveDraft('pases', paseForm.motivo, paseForm.fechaInicio || nowIsoDate())}>
+              Guardar draft
+            </button>
+            <button type="submit">Enviar solicitud</button>
+          </div>
+          {feedbackByModule.pases && <p className="info-msg">{feedbackByModule.pases}</p>}
+        </form>
+      )
+    }
+
+    if (moduleKey === 'vacaciones') {
+      return (
+        <form className="form" onSubmit={submitVacaciones}>
+          <div className="form-grid two-cols">
+            <label>
+              Periodo laboral
+              <input value={vacacionesForm.periodo} onChange={(e) => setVacacionesForm((c) => ({ ...c, periodo: e.target.value }))} placeholder="Ej. 2025-2026" />
+            </label>
+            <label>
+              Días solicitados
+              <input type="number" min={1} value={vacacionesForm.diasSolicitados} onChange={(e) => setVacacionesForm((c) => ({ ...c, diasSolicitados: e.target.value }))} />
+            </label>
+            <label>
+              Fecha inicio
+              <input type="date" value={vacacionesForm.fechaInicio} onChange={(e) => setVacacionesForm((c) => ({ ...c, fechaInicio: e.target.value }))} />
+            </label>
+            <label>
+              Fecha fin
+              <input type="date" value={vacacionesForm.fechaFin} onChange={(e) => setVacacionesForm((c) => ({ ...c, fechaFin: e.target.value }))} />
+            </label>
+            <label>
+              Domicilio durante vacaciones
+              <input value={vacacionesForm.domicilio} onChange={(e) => setVacacionesForm((c) => ({ ...c, domicilio: e.target.value }))} />
+            </label>
+            <label>
+              Teléfono de contacto
+              <input value={vacacionesForm.telefono} onChange={(e) => setVacacionesForm((c) => ({ ...c, telefono: e.target.value }))} />
+            </label>
+          </div>
+          <label>
+            Observaciones
+            <textarea rows={3} value={vacacionesForm.observaciones} onChange={(e) => setVacacionesForm((c) => ({ ...c, observaciones: e.target.value }))} />
+          </label>
+          <div className="actions-row">
+            <button type="button" className="secondary" onClick={() => saveDraft('vacaciones', `Periodo ${vacacionesForm.periodo} · ${vacacionesForm.diasSolicitados} días`, vacacionesForm.fechaInicio || nowIsoDate())}>
+              Guardar draft
+            </button>
+            <button type="submit">Enviar solicitud</button>
+          </div>
+          {feedbackByModule.vacaciones && <p className="info-msg">{feedbackByModule.vacaciones}</p>}
+        </form>
+      )
+    }
+
+    return (
+      <form className="form" onSubmit={submitLicencia}>
+        <div className="form-grid two-cols">
+          <label>
+            Tipo de licencia
+            <select
+              value={licenciaForm.tipoLicencia}
+              onChange={(e) => setLicenciaForm((c) => ({ ...c, tipoLicencia: e.target.value }))}
+            >
+              <option value="administrativa">Administrativa</option>
+              <option value="medica">Médica</option>
+              <option value="maternidad_paternidad">Maternidad / Paternidad</option>
+              <option value="cuidados">Cuidados familiares</option>
+            </select>
+          </label>
+          <label>
+            Con goce de sueldo
+            <select
+              value={licenciaForm.conGoce}
+              onChange={(e) => setLicenciaForm((c) => ({ ...c, conGoce: e.target.value }))}
+            >
+              <option value="No">No</option>
+              <option value="Sí">Sí</option>
+            </select>
+          </label>
+          <label>
+            Fecha inicio
+            <input type="date" value={licenciaForm.fechaInicio} onChange={(e) => setLicenciaForm((c) => ({ ...c, fechaInicio: e.target.value }))} />
+          </label>
+          <label>
+            Fecha fin
+            <input type="date" value={licenciaForm.fechaFin} onChange={(e) => setLicenciaForm((c) => ({ ...c, fechaFin: e.target.value }))} />
+          </label>
+          <label>
+            Documento soporte
+            <input value={licenciaForm.documentoSoporte} onChange={(e) => setLicenciaForm((c) => ({ ...c, documentoSoporte: e.target.value }))} placeholder="Folio, URL o referencia" />
+          </label>
+          <label>
+            Fundamento normativo
+            <input value={licenciaForm.fundamento} onChange={(e) => setLicenciaForm((c) => ({ ...c, fundamento: e.target.value }))} />
+          </label>
+        </div>
+        <label>
+          Motivo / justificación
+          <textarea rows={3} value={licenciaForm.motivo} onChange={(e) => setLicenciaForm((c) => ({ ...c, motivo: e.target.value }))} />
+        </label>
+        <div className="actions-row">
+          <button type="button" className="secondary" onClick={() => saveDraft('licencia', licenciaForm.motivo, licenciaForm.fechaInicio || nowIsoDate())}>
+            Guardar draft
+          </button>
+          <button type="submit">Enviar solicitud</button>
+        </div>
+        {feedbackByModule.licencia && <p className="info-msg">{feedbackByModule.licencia}</p>}
+      </form>
+    )
+  }
+
+  function renderHistory(moduleKey: ModuleKey) {
+    const records = moduleListRecords(moduleKey)
+    if (!records.length) {
+      return <p className="muted">Sin movimientos registrados.</p>
+    }
+
+    return (
+      <div className="table-wrap">
+        <table className="status-table">
+          <thead>
+            <tr>
+              <th>Folio</th>
+              <th>Fecha</th>
+              <th>Detalle</th>
+              <th>Estatus</th>
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((item) => (
+              <tr key={item.id}>
+                <td>{item.folio}</td>
+                <td>{formatDate(item.fecha)}</td>
+                <td>{item.detalle}</td>
+                <td>
+                  <span className={`status-pill status-${item.uiStatus}`}>{statusLabel[item.uiStatus]}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
 
   return (
     <main className="container">
@@ -256,8 +661,8 @@ function App() {
       </header>
 
       {!session ? (
-        <section className="card">
-          <h2>Ingreso</h2>
+        <section className="card login-card">
+          <h2>Ingreso al sistema</h2>
           <form className="form" onSubmit={onLoginSubmit}>
             <label>
               Matrícula
@@ -297,20 +702,39 @@ function App() {
           </section>
 
           {activeView === 'dashboard' ? (
-            <section className="card">
-              <h2>Dashboard de módulos</h2>
-              <div className="dashboard-grid">
-                {availableModules.map((moduleDef) => (
-                  <article key={moduleDef.key} className="module-card">
-                    <h3>{moduleDef.shortTitle}</h3>
-                    <p>{moduleDef.description}</p>
-                    <button type="button" onClick={() => setActiveView(moduleDef.key)}>
-                      Entrar al módulo
-                    </button>
-                  </article>
-                ))}
-              </div>
-            </section>
+            <>
+              <section className="card metrics-grid">
+                <article>
+                  <h4>Solicitudes enviadas</h4>
+                  <strong>{dashboardStats.totalSent}</strong>
+                </article>
+                <article>
+                  <h4>Drafts locales</h4>
+                  <strong>{dashboardStats.totalDrafts}</strong>
+                </article>
+                <article>
+                  <h4>Aprobadas</h4>
+                  <strong>{dashboardStats.aprobados}</strong>
+                </article>
+              </section>
+
+              <section className="card">
+                <h2>Dashboard de módulos</h2>
+                <div className="dashboard-grid">
+                  {availableModules.map((moduleDef) => (
+                    <article key={moduleDef.key} className="module-card">
+                      <div>
+                        <h3>{moduleDef.shortTitle}</h3>
+                        <p>{moduleDef.description}</p>
+                      </div>
+                      <button type="button" onClick={() => setActiveView(moduleDef.key)}>
+                        Entrar al módulo
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            </>
           ) : (
             activeModule && (
               <section className="card module-layout">
@@ -320,21 +744,19 @@ function App() {
                   </button>
                   <h3>{activeModule.shortTitle}</h3>
                   <nav className="module-menu">
-                    {activeModule.menu.map((menuItem) => (
-                      <button
-                        type="button"
-                        key={menuItem.key}
-                        className={activeMenuByModule[activeModule.key] === menuItem.key ? 'active' : 'secondary'}
-                        onClick={() =>
-                          setActiveMenuByModule((current) => ({
-                            ...current,
-                            [activeModule.key]: menuItem.key,
-                          }))
-                        }
-                      >
-                        {menuItem.label}
-                      </button>
-                    ))}
+                    {activeModule.menu.map((menuItem) => {
+                      const currentMenu = activeMenuByModule[activeModule.key] ?? activeModule.menu[0]?.key
+                      return (
+                        <button
+                          type="button"
+                          key={menuItem.key}
+                          className={currentMenu === menuItem.key ? 'active' : 'secondary'}
+                          onClick={() => setActiveMenuByModule((current) => ({ ...current, [activeModule.key]: menuItem.key }))}
+                        >
+                          {menuItem.label}
+                        </button>
+                      )
+                    })}
                   </nav>
                 </aside>
 
@@ -354,74 +776,19 @@ function App() {
                     <article className="panel-subcard">
                       <h4>Ficha normativa del módulo</h4>
                       <p className="muted">
-                        Esta sección concentra la clave del formato, fundamento legal y notas de actualización para{' '}
-                        {activeModule.shortTitle}.
+                        Esta sección concentra la clave del formato, fundamento legal y notas de actualización para {activeModule.shortTitle}.
                       </p>
                     </article>
+                  ) : (activeMenuByModule[activeModule.key] ?? activeModule.menu[0]?.key) === 'historial' ? (
+                    <article className="panel-subcard">
+                      <h4>Bandeja de estatus</h4>
+                      {renderHistory(activeModule.key)}
+                    </article>
                   ) : (
-                    <>
-                      {activeModule.key === 'pases' ? (
-                        <form className="form" onSubmit={onCreatePase}>
-                          <label>
-                            Fecha inicio
-                            <input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
-                          </label>
-                          <label>
-                            Fecha fin
-                            <input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
-                          </label>
-                          <label>
-                            Motivo
-                            <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
-                          </label>
-                          <button type="submit">Registrar solicitud de pase</button>
-                        </form>
-                      ) : (
-                        <div className="form">
-                          <label>
-                            Fecha
-                            <input
-                              type="date"
-                              value={fechaByModule[activeModule.key] ?? ''}
-                              onChange={(e) =>
-                                setFechaByModule((current) => ({ ...current, [activeModule.key]: e.target.value }))
-                              }
-                            />
-                          </label>
-                          <label>
-                            Detalle de la solicitud
-                            <textarea
-                              rows={3}
-                              value={detalleByModule[activeModule.key] ?? ''}
-                              onChange={(e) =>
-                                setDetalleByModule((current) => ({ ...current, [activeModule.key]: e.target.value }))
-                              }
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (activeModule.key !== 'pases') {
-                                void onCreateModuleRequest(activeModule.key)
-                              }
-                            }}
-                          >
-                            Registrar solicitud de {activeModule.shortTitle.toLowerCase()}
-                          </button>
-                        </div>
-                      )}
-
-                      <article className="panel-subcard">
-                        <h4>Historial</h4>
-                        <ul>
-                          {(moduleRecords[activeModule.key] ?? []).map((item) => (
-                            <li key={item.id}>
-                              {item.fecha || 'Sin fecha'} · {item.detalle} · {item.status}
-                            </li>
-                          ))}
-                        </ul>
-                      </article>
-                    </>
+                    <article className="panel-subcard">
+                      <h4>Captura transaccional</h4>
+                      {renderCapture(activeModule.key)}
+                    </article>
                   )}
                 </div>
               </section>
